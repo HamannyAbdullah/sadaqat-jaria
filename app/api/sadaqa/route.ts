@@ -28,16 +28,17 @@ export async function GET(request: NextRequest) {
 
     const pages = await getAllPages();
     return NextResponse.json(pages);
-  } catch (error) {
+  } catch (error: any) {
+    const message = error?.message || 'فشل جلب البيانات';
     console.error('Sadaqa API GET error:', error);
-    return NextResponse.json({ error: 'فشل جلب البيانات' }, { status: 500 });
+    return NextResponse.json({ error: `فشل جلب البيانات: ${message}`, message }, { status: 500 });
   }
 }
 
 // POST: إنشاء صفحة صدقة جارية جديدة في جدول memorials
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
     const { 
       deceased_name, 
       name, 
@@ -55,37 +56,49 @@ export async function POST(request: NextRequest) {
 
     const finalName = (deceased_name || name || '').trim();
     if (!finalName) {
-      return NextResponse.json({ error: 'اسم المتوفى مطلوب' }, { status: 400 });
+      return NextResponse.json({ error: 'يرجى كتابة اسم المتوفى الكريم' }, { status: 400 });
     }
 
     const finalDua = (dua_text || dua_message || custom_dua || '').trim();
-    const finalPhoto = image_url || imageUrl || photo_url || '';
+
+    // التعامل الآمن مع حالة عدم إرفاق صورة: تعيين photo_url كـ null بشكل صريح
+    const rawPhoto = image_url || imageUrl || photo_url;
+    const finalPhoto = rawPhoto && typeof rawPhoto === 'string' && rawPhoto.trim() !== '' 
+      ? rawPhoto.trim() 
+      : null;
+
     const finalNostalgia = Array.isArray(nostalgia_photos)
-      ? nostalgia_photos
+      ? nostalgia_photos.filter(Boolean)
       : Array.isArray(nostalgiaPhotos)
-      ? nostalgiaPhotos
+      ? nostalgiaPhotos.filter(Boolean)
       : [];
 
     const newPage = await createPage({
       deceased_name: finalName,
       dua_text: finalDua,
       image_url: finalPhoto,
-      slug: slug || undefined,
+      slug: slug ? String(slug).trim() : undefined,
       theme: theme || 'midnight',
       nostalgiaPhotos: finalNostalgia,
     });
 
     return NextResponse.json(newPage, { status: 201 });
-  } catch (error) {
+  } catch (error: any) {
+    const message = error?.message || String(error);
     console.error('Sadaqa API POST error:', error);
-    return NextResponse.json({ error: 'فشل إنشاء صفحة الصدقة الجارية' }, { status: 500 });
+    return NextResponse.json({ 
+      error: `فشل إنشاء صفحة الصدقة الجارية: ${message}`, 
+      message,
+      details: error?.details || null,
+      code: error?.code || null
+    }, { status: 500 });
   }
 }
 
 // PATCH: مزامنة عداد التسبيح وتحديث الحالة أو البيانات
 export async function PATCH(request: NextRequest) {
   try {
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
     const { action, slug, count, id, updates } = body;
 
     // زيادة عداد التسبيح
@@ -107,9 +120,10 @@ export async function PATCH(request: NextRequest) {
     }
 
     return NextResponse.json({ error: 'طلب غير صالح' }, { status: 400 });
-  } catch (error) {
+  } catch (error: any) {
+    const message = error?.message || 'فشل تحديث البيانات';
     console.error('Sadaqa API PATCH error:', error);
-    return NextResponse.json({ error: 'فشل تحديث البيانات' }, { status: 500 });
+    return NextResponse.json({ error: `فشل تحديث البيانات: ${message}`, message }, { status: 500 });
   }
 }
 
@@ -130,12 +144,13 @@ export async function DELETE(request: NextRequest) {
 
     const success = await deletePage(id);
     if (!success) {
-      return NextResponse.json({ error: 'لم يتم العثور على الصفحة' }, { status: 404 });
+      return NextResponse.json({ error: 'لم يتم العثور على الصفحة أو تعذر حذفها' }, { status: 404 });
     }
 
     return NextResponse.json({ success: true, message: 'تم حذف الصفحة بنجاح من قاعدة البيانات' });
-  } catch (error) {
+  } catch (error: any) {
+    const message = error?.message || 'فشل حذف الصفحة';
     console.error('Sadaqa API DELETE error:', error);
-    return NextResponse.json({ error: 'فشل حذف الصفحة' }, { status: 500 });
+    return NextResponse.json({ error: `فشل حذف الصفحة: ${message}`, message }, { status: 500 });
   }
 }

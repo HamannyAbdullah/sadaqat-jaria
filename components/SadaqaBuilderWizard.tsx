@@ -15,7 +15,8 @@ import {
   Loader2,
   Images,
   Trash2,
-  Plus
+  Plus,
+  AlertCircle
 } from 'lucide-react';
 import { DEFAULT_DUA_PRESETS } from '@/lib/sample-data';
 import { uploadMemorialImage, uploadNostalgiaPhotos, createSadaqaPage } from '@/lib/sadaqa-service';
@@ -99,18 +100,19 @@ export default function SadaqaBuilderWizard() {
     setErrorMsg('');
 
     try {
-      let finalImageUrl = photoPreview;
-
       // إعداد الرابط الموحد والفريد للصفحة لربطه بالصور والوسائط
       const cleanBase = deceasedName
         .trim()
         .replace(/[^\u0600-\u06FFa-zA-Z0-9\s]/g, '')
         .replace(/\s+/g, '-')
-        .slice(0, 35);
-      const randomSuffix = Math.random().toString(36).substring(2, 6);
-      const memorialSlug = `${cleanBase || 'sadaqa'}-${randomSuffix}`;
+        .slice(0, 30);
+      const timeHash = Date.now().toString(36).slice(-4);
+      const randHash = Math.random().toString(36).substring(2, 6);
+      const memorialSlug = `${cleanBase || 'sadaqa'}-${timeHash}${randHash}`;
 
-      // 1. تصدير ورفع الصورة الرئيسية المقصوصة بدقة عبر Canvas إلى Supabase Storage (sadaqa-media)
+      let finalImageUrl: string | null = null;
+
+      // 1. تصدير ورفع الصورة الرئيسية المقصوصة بدقة عبر Canvas إلى Supabase Storage (sadaqa-media) إن اختار صورة
       if (selectedPhoto && photoEditorRef.current) {
         try {
           const croppedBlob = await photoEditorRef.current.getCroppedBlob();
@@ -123,12 +125,14 @@ export default function SadaqaBuilderWizard() {
           console.warn('Canvas crop fallback to direct upload:', cropErr);
           finalImageUrl = await uploadMemorialImage(selectedPhoto, memorialSlug);
         }
-      } else if (!finalImageUrl) {
-        // صورة إسلامية وقورة ورسمية كخلفية افتراضية
-        finalImageUrl = "/images/memorial-quran-roses.jpg";
+      } else if (selectedPhoto) {
+        finalImageUrl = await uploadMemorialImage(selectedPhoto, memorialSlug);
+      } else {
+        // لم يتم رفع صورة: يتم ترك photo_url كـ null بشكل صريح ومباشر
+        finalImageUrl = null;
       }
 
-      // 2. رفع صور ألبوم النوستالجيا دفعة واحدة إلى Supabase Storage (sadaqa-media)
+      // 2. رفع صور ألبوم النوستالجيا دفعة واحدة إلى Supabase Storage (sadaqa-media) إن وجدت
       let nostalgiaUrls: string[] = [];
       if (nostalgiaFiles.length > 0) {
         nostalgiaUrls = await uploadNostalgiaPhotos(nostalgiaFiles, memorialSlug);
@@ -181,8 +185,12 @@ export default function SadaqaBuilderWizard() {
           </div>
 
           {errorMsg && (
-            <div className="mb-6 p-4 rounded-xl bg-red-950/80 border border-red-500/40 text-red-200 text-sm text-center">
-              {errorMsg}
+            <div className="mb-6 p-4 rounded-2xl bg-red-950/80 border border-red-500/50 text-red-200 text-sm flex items-start sm:items-center gap-3 shadow-lg">
+              <AlertCircle className="w-5 h-5 text-red-400 shrink-0 mt-0.5 sm:mt-0" />
+              <div className="text-right flex-1 leading-relaxed">
+                <strong className="block text-red-300 font-bold mb-0.5">تنبيه في إنشاء الصفحة:</strong>
+                <span>{errorMsg}</span>
+              </div>
             </div>
           )}
 

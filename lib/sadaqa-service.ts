@@ -55,6 +55,9 @@ export async function uploadMemorialImage(
     if (res.ok) {
       const data = await res.json();
       if (data.url || data.photo_url) return data.url || data.photo_url;
+    } else {
+      const errData = await res.json().catch(() => null);
+      console.warn('Upload API responded with error:', errData);
     }
   } catch (err) {
     console.warn('Supabase image upload failed, falling back to base64 DataURL:', err);
@@ -94,6 +97,9 @@ export async function uploadNostalgiaPhotos(
       if (Array.isArray(urls) && urls.length > 0) {
         return urls;
       }
+    } else {
+      const errData = await res.json().catch(() => null);
+      console.warn('Nostalgia batch upload API error:', errData);
     }
   } catch (err) {
     console.warn('Nostalgia batch upload failed, falling back to sequential DataURLs:', err);
@@ -117,10 +123,12 @@ export async function createSadaqaPage(params: {
   deceasedName: string;
   duaText: string;
   theme: 'emerald' | 'midnight' | 'parchment';
-  imageUrl?: string;
+  imageUrl?: string | null;
   slug?: string;
   nostalgiaPhotos?: string[];
 }): Promise<SadaqaPageRecord> {
+  const photoVal = params.imageUrl && params.imageUrl.trim() ? params.imageUrl.trim() : null;
+
   const res = await fetch('/api/sadaqa', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -130,8 +138,8 @@ export async function createSadaqaPage(params: {
       dua_text: params.duaText,
       dua_message: params.duaText,
       theme: params.theme,
-      image_url: params.imageUrl,
-      photo_url: params.imageUrl,
+      image_url: photoVal,
+      photo_url: photoVal,
       slug: params.slug,
       nostalgiaPhotos: params.nostalgiaPhotos || [],
       nostalgia_photos: params.nostalgiaPhotos || [],
@@ -139,7 +147,12 @@ export async function createSadaqaPage(params: {
   });
 
   if (!res.ok) {
-    throw new Error('فشل إنشاء صفحة الصدقة الجارية');
+    const errData = await res.json().catch(() => null);
+    const detailedMessage = 
+      errData?.error || 
+      errData?.message || 
+      `فشل إنشاء صفحة الصدقة الجارية (رمز الخطأ: ${res.status})`;
+    throw new Error(detailedMessage);
   }
 
   return await res.json();
