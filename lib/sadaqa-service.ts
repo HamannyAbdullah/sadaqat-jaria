@@ -19,7 +19,7 @@ export async function getSadaqaPageBySlug(slug: string): Promise<SadaqaPageRecor
   return SAMPLE_MEMORIAL_PAGES.find(p => p.slug === decoded || p.slug === slug) || null;
 }
 
-// جلب أحدث صفحات الصدقات
+// جلب أحدث صفحات الصدقات الحية من Supabase
 export async function getRecentSadaqaPages(): Promise<SadaqaPageRecord[]> {
   try {
     const res = await fetch('/api/sadaqa', { cache: 'no-store' });
@@ -33,12 +33,19 @@ export async function getRecentSadaqaPages(): Promise<SadaqaPageRecord[]> {
   return SAMPLE_MEMORIAL_PAGES;
 }
 
-// رفع صورة المتوفى محلياً (يدعم ملف File أو مقصوص من Canvas كـ Blob)
-export async function uploadMemorialImage(file: File | Blob, customName = 'portrait.jpg'): Promise<string> {
+// رفع صورة المتوفى الشخصية المقصوصة مباشرة إلى Supabase Storage bucket 'sadaqa-media' تحت portraits/[slug]-[timestamp].jpg
+export async function uploadMemorialImage(
+  file: File | Blob, 
+  slug = 'portrait', 
+  customName = 'portrait.jpg'
+): Promise<string> {
   try {
     const formData = new FormData();
     const finalFile = file instanceof File ? file : new File([file], customName, { type: 'image/jpeg' });
     formData.append('file', finalFile);
+    formData.append('slug', slug);
+    formData.append('type', 'portrait');
+    formData.append('folder', 'portraits');
 
     const res = await fetch('/api/upload', {
       method: 'POST',
@@ -47,10 +54,10 @@ export async function uploadMemorialImage(file: File | Blob, customName = 'portr
 
     if (res.ok) {
       const data = await res.json();
-      if (data.url) return data.url;
+      if (data.url || data.photo_url) return data.url || data.photo_url;
     }
   } catch (err) {
-    console.warn('Local file upload failed, falling back to base64 DataURL:', err);
+    console.warn('Supabase image upload failed, falling back to base64 DataURL:', err);
   }
 
   // Fallback: Base64 Data URL
@@ -61,14 +68,20 @@ export async function uploadMemorialImage(file: File | Blob, customName = 'portr
   });
 }
 
-// رفع صور ألبوم النوستالجيا دفعة واحدة
-export async function uploadNostalgiaPhotos(files: File[], folder = 'nostalgia'): Promise<string[]> {
+// رفع صور ألبوم النوستالجيا دفعة واحدة إلى Supabase Storage bucket 'sadaqa-media' تحت nostalgia/[slug]/[filename]
+export async function uploadNostalgiaPhotos(
+  files: File[], 
+  slug = 'general', 
+  folder = 'nostalgia'
+): Promise<string[]> {
   if (!files || files.length === 0) return [];
 
   try {
     const formData = new FormData();
     files.forEach(f => formData.append('files', f));
+    formData.append('slug', slug);
     formData.append('folder', folder);
+    formData.append('type', 'nostalgia');
 
     const res = await fetch('/api/upload', {
       method: 'POST',
@@ -77,8 +90,9 @@ export async function uploadNostalgiaPhotos(files: File[], folder = 'nostalgia')
 
     if (res.ok) {
       const data = await res.json();
-      if (Array.isArray(data.urls) && data.urls.length > 0) {
-        return data.urls;
+      const urls = data.urls || data.nostalgia_photos;
+      if (Array.isArray(urls) && urls.length > 0) {
+        return urls;
       }
     }
   } catch (err) {
@@ -98,12 +112,13 @@ export async function uploadNostalgiaPhotos(files: File[], folder = 'nostalgia')
   return urls;
 }
 
-// إنشاء صفحة جديدة
+// إنشاء صفحة صدقة جارية جديدة وحفظها في جدول memorials
 export async function createSadaqaPage(params: {
   deceasedName: string;
   duaText: string;
   theme: 'emerald' | 'midnight' | 'parchment';
   imageUrl?: string;
+  slug?: string;
   nostalgiaPhotos?: string[];
 }): Promise<SadaqaPageRecord> {
   const res = await fetch('/api/sadaqa', {
@@ -111,10 +126,15 @@ export async function createSadaqaPage(params: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       deceased_name: params.deceasedName,
+      name: params.deceasedName,
       dua_text: params.duaText,
+      dua_message: params.duaText,
       theme: params.theme,
       image_url: params.imageUrl,
+      photo_url: params.imageUrl,
+      slug: params.slug,
       nostalgiaPhotos: params.nostalgiaPhotos || [],
+      nostalgia_photos: params.nostalgiaPhotos || [],
     }),
   });
 
@@ -125,11 +145,11 @@ export async function createSadaqaPage(params: {
   return await res.json();
 }
 
-// زيادة عداد التسبيح
+// مزامنة وزيادة عداد التسبيح
 export async function incrementTasbeehCount(slug: string, count: number = 1): Promise<number> {
   try {
     const res = await fetch('/api/sadaqa', {
-      method: 'PUT',
+      method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         action: 'increment',

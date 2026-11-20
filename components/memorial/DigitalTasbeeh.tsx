@@ -42,9 +42,22 @@ export default function DigitalTasbeeh({
 
   const syncTasbeehToServer = useCallback(async (amount: number) => {
     if (!pageSlug) return;
+
+    // في حال عدم وجود اتصال، حفظ التسبيحات في طابور محلي للمزامنة لاحقاً
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      try {
+        const key = `tasbeeh_offline_queue_${pageSlug}`;
+        const queued = parseInt(localStorage.getItem(key) || '0', 10);
+        localStorage.setItem(key, String(queued + amount));
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
     try {
-      await fetch('/api/sadaqa', {
-        method: 'PUT',
+      const res = await fetch('/api/sadaqa', {
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'increment',
@@ -52,9 +65,47 @@ export default function DigitalTasbeeh({
           count: amount,
         }),
       });
+
+      if (!res.ok) {
+        const key = `tasbeeh_offline_queue_${pageSlug}`;
+        const queued = parseInt(localStorage.getItem(key) || '0', 10);
+        localStorage.setItem(key, String(queued + amount));
+      }
     } catch {
-      // Ignore background sync errors
+      const key = `tasbeeh_offline_queue_${pageSlug}`;
+      const queued = parseInt(localStorage.getItem(key) || '0', 10);
+      localStorage.setItem(key, String(queued + amount));
     }
+  }, [pageSlug]);
+
+  // مزامنة التسبيحات المتراكمة في وضع عدم الاتصال فور عودة الإنترنت
+  React.useEffect(() => {
+    if (!pageSlug || typeof window === 'undefined') return;
+
+    const flushOfflineQueue = async () => {
+      try {
+        const key = `tasbeeh_offline_queue_${pageSlug}`;
+        const queued = parseInt(localStorage.getItem(key) || '0', 10);
+        if (queued > 0) {
+          localStorage.removeItem(key);
+          await fetch('/api/sadaqa', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'increment',
+              slug: pageSlug,
+              count: queued,
+            }),
+          });
+        }
+      } catch {
+        // Retry next time
+      }
+    };
+
+    flushOfflineQueue();
+    window.addEventListener('online', flushOfflineQueue);
+    return () => window.removeEventListener('online', flushOfflineQueue);
   }, [pageSlug]);
 
   const fireConfetti = async () => {

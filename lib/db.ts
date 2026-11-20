@@ -1,125 +1,338 @@
-import fs from 'fs/promises';
-import path from 'path';
 import type { SadaqaPageRecord } from '@/types/sadaqa';
 import { SAMPLE_MEMORIAL_PAGES } from './sample-data';
+import { supabase } from './supabase';
 
 export type { SadaqaPageRecord };
 
-const DB_FILE_PATH = path.join(process.cwd(), 'data', 'sadaqa.json');
+export interface MemorialRecord extends SadaqaPageRecord {
+  name: string;
+  dua_message: string;
+  photo_url: string;
+  is_active: boolean;
+  nostalgia_photos: string[];
+}
 
-// قراءة كل السجلات مع fallback آمن لبيئة السيرفر في Vercel
-export async function getAllPages(): Promise<SadaqaPageRecord[]> {
-  try {
-    const data = await fs.readFile(DB_FILE_PATH, 'utf-8');
-    const parsed = JSON.parse(data);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed;
+// تحويل سجل Supabase إلى واجهة SadaqaPageRecord المتوافقة مع جميع مكونات الواجهة
+export function mapSupabaseToRecord(item: any): MemorialRecord {
+  const is_active = item.is_active !== false;
+  const nostalgiaList = Array.isArray(item.nostalgia_photos)
+    ? item.nostalgia_photos
+    : Array.isArray(item.nostalgiaPhotos)
+    ? item.nostalgiaPhotos
+    : [];
+
+  const deceasedName = item.name || item.deceased_name || '';
+  const duaText = item.dua_message || item.dua_text || '';
+  const photoUrl = item.photo_url || item.image_url || '/images/memorial-quran-roses.jpg';
+
+  return {
+    id: String(item.id || `sadaqa-${Date.now()}`),
+    slug: String(item.slug || 'sadaqa'),
+    deceased_name: deceasedName,
+    name: deceasedName,
+    dua_text: duaText,
+    dua_message: duaText,
+    image_url: photoUrl,
+    photo_url: photoUrl,
+    theme: item.theme || 'midnight',
+    tasbeeh_count: Number(item.tasbeeh_count) || 0,
+    status: is_active ? 'active' : 'pending',
+    is_active,
+    created_at: item.created_at || new Date().toISOString(),
+    nostalgiaPhotos: nostalgiaList,
+    nostalgia_photos: nostalgiaList,
+  };
+}
+
+// قراءة كل السجلات الحية من جدول memorials مرتبة من الأحدث إلى الأقدم
+export async function getAllPages(): Promise<MemorialRecord[]> {
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('memorials')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (!error && Array.isArray(data) && data.length > 0) {
+        return data.map(mapSupabaseToRecord);
+      }
+
+      if (error) {
+        console.warn('Supabase getAllPages error, falling back to sample data:', error.message);
+      }
+    } catch (err) {
+      console.warn('Supabase getAllPages exception:', err);
     }
-    return SAMPLE_MEMORIAL_PAGES;
-  } catch (error) {
-    console.warn('Reading sadaqa.json failed or file missing in serverless, using fallback:', error);
-    return SAMPLE_MEMORIAL_PAGES;
   }
+
+  // Fallback آمن للبيانات التوضيحية
+  return SAMPLE_MEMORIAL_PAGES.map(mapSupabaseToRecord);
 }
 
-// حفظ كل السجلات مع معالجة آمنة لأنظمة الملفات للقراءة فقط
-async function saveAllPages(pages: SadaqaPageRecord[]): Promise<void> {
-  try {
-    await fs.writeFile(DB_FILE_PATH, JSON.stringify(pages, null, 2), 'utf-8');
-  } catch (error) {
-    console.warn('Filesystem write failed (read-only serverless environment):', error);
-  }
-}
+// جلب صفحة بواسطة الرابط (slug)
+export async function getPageBySlug(slug: string): Promise<MemorialRecord | null> {
+  const decodedSlug = decodeURIComponent(slug).trim();
 
-// جلب صفحة بواسطة الـ slug
-export async function getPageBySlug(slug: string): Promise<SadaqaPageRecord | null> {
-  const decodedSlug = decodeURIComponent(slug).trim().toLowerCase();
-  const pages = await getAllPages();
-  return pages.find(p => p.slug.toLowerCase() === decodedSlug || p.slug === slug) || null;
+  if (supabase) {
+    try {
+      let record = null;
+
+      // محاولة البحث بالـ slug المفكك
+      const { data: d1 } = await supabase
+        .from('memorials')
+        .select('*')
+        .eq('slug', decodedSlug)
+        .maybeSingle();
+
+      if (d1) {
+        record = d1;
+      } else if (slug !== decodedSlug) {
+        // محاولة البحث بالـ slug الخام
+        const { data: d2 } = await supabase
+          .from('memorials')
+          .select('*')
+          .eq('slug', slug)
+          .maybeSingle();
+        if (d2) record = d2;
+      }
+
+      if (record) {
+        return mapSupabaseToRecord(record);
+      }
+    } catch (err) {
+      console.warn('Supabase getPageBySlug query failed:', err);
+    }
+  }
+
+  // Fallback to sample data
+  const sample = SAMPLE_MEMORIAL_PAGES.find(
+    p =>
+      p.slug.toLowerCase() === decodedSlug.toLowerCase() ||
+      p.slug === slug ||
+      p.slug === decodedSlug
+  );
+  return sample ? mapSupabaseToRecord(sample) : null;
 }
 
 // جلب صفحة بواسطة الـ ID
-export async function getPageById(id: string): Promise<SadaqaPageRecord | null> {
-  const pages = await getAllPages();
-  return pages.find(p => p.id === id) || null;
+export async function getPageById(id: string): Promise<MemorialRecord | null> {
+  if (supabase) {
+    try {
+      const { data } = await supabase
+        .from('memorials')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+
+      if (data) {
+        return mapSupabaseToRecord(data);
+      }
+    } catch (err) {
+      console.warn('Supabase getPageById error:', err);
+    }
+  }
+
+  const sample = SAMPLE_MEMORIAL_PAGES.find(p => p.id === id);
+  return sample ? mapSupabaseToRecord(sample) : null;
 }
 
-// إنشاء صفحة جديدة
+// إنشاء صفحة جديدة داخل جدول memorials
 export async function createPage(pageData: {
   deceased_name: string;
   dua_text: string;
   image_url: string;
+  slug?: string;
   theme?: 'emerald' | 'midnight' | 'parchment';
   nostalgiaPhotos?: string[];
-}): Promise<SadaqaPageRecord> {
-  const pages = await getAllPages();
-
-  const cleanBase = pageData.deceased_name
+}): Promise<MemorialRecord> {
+  const cleanBase = (pageData.deceased_name || '')
     .trim()
     .replace(/[^\u0600-\u06FFa-zA-Z0-9\s]/g, '')
     .replace(/\s+/g, '-')
     .slice(0, 35);
   const randomSuffix = Math.random().toString(36).substring(2, 6);
-  const slug = `${cleanBase || 'sadaqa'}-${randomSuffix}`;
+  const slug = pageData.slug || `${cleanBase || 'sadaqa'}-${randomSuffix}`;
+  const nostalgiaList = Array.isArray(pageData.nostalgiaPhotos) ? pageData.nostalgiaPhotos : [];
 
-  const newRecord: SadaqaPageRecord = {
-    id: `sadaqa-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('memorials')
+        .insert([
+          {
+            slug,
+            name: pageData.deceased_name.trim(),
+            dua_message: (pageData.dua_text || '').trim(),
+            photo_url: pageData.image_url || '/images/memorial-quran-roses.jpg',
+            nostalgia_photos: nostalgiaList,
+            tasbeeh_count: 0,
+            is_active: true,
+          },
+        ])
+        .select()
+        .single();
+
+      if (!error && data) {
+        return mapSupabaseToRecord(data);
+      }
+      console.error('Supabase createPage insert error:', error);
+    } catch (err) {
+      console.error('Supabase createPage exception:', err);
+    }
+  }
+
+  // Fallback
+  return mapSupabaseToRecord({
+    id: `local-${Date.now()}`,
     slug,
-    deceased_name: pageData.deceased_name.trim(),
-    dua_text: pageData.dua_text.trim(),
-    image_url: pageData.image_url || '/images/memorial-quran-roses.jpg',
+    name: pageData.deceased_name.trim(),
+    dua_message: pageData.dua_text.trim(),
+    photo_url: pageData.image_url || '/images/memorial-quran-roses.jpg',
     theme: pageData.theme || 'midnight',
     tasbeeh_count: 0,
-    status: 'active',
+    is_active: true,
     created_at: new Date().toISOString(),
-    nostalgiaPhotos: Array.isArray(pageData.nostalgiaPhotos) ? pageData.nostalgiaPhotos : [],
-  };
-
-  pages.unshift(newRecord);
-  await saveAllPages(pages);
-  return newRecord;
+    nostalgia_photos: nostalgiaList,
+  });
 }
 
 // تحديث صفحة
-export async function updatePage(id: string, updates: Partial<SadaqaPageRecord>): Promise<SadaqaPageRecord | null> {
-  const pages = await getAllPages();
-  const index = pages.findIndex(p => p.id === id);
-  if (index === -1) return null;
+export async function updatePage(
+  id: string,
+  updates: Partial<SadaqaPageRecord & { name?: string; dua_message?: string; photo_url?: string; is_active?: boolean; nostalgia_photos?: string[] }>
+): Promise<MemorialRecord | null> {
+  if (supabase) {
+    try {
+      const dbUpdates: any = {};
+      if (updates.deceased_name !== undefined || updates.name !== undefined) {
+        dbUpdates.name = updates.deceased_name || updates.name;
+      }
+      if (updates.dua_text !== undefined || updates.dua_message !== undefined) {
+        dbUpdates.dua_message = updates.dua_text || updates.dua_message;
+      }
+      if (updates.image_url !== undefined || updates.photo_url !== undefined) {
+        dbUpdates.photo_url = updates.image_url || updates.photo_url;
+      }
+      if (updates.nostalgiaPhotos !== undefined || updates.nostalgia_photos !== undefined) {
+        dbUpdates.nostalgia_photos = updates.nostalgiaPhotos || updates.nostalgia_photos;
+      }
+      if (updates.tasbeeh_count !== undefined) {
+        dbUpdates.tasbeeh_count = updates.tasbeeh_count;
+      }
+      if (updates.is_active !== undefined) {
+        dbUpdates.is_active = updates.is_active;
+      } else if (updates.status !== undefined) {
+        dbUpdates.is_active = updates.status === 'active';
+      }
 
-  pages[index] = { ...pages[index], ...updates };
-  await saveAllPages(pages);
-  return pages[index];
+      const { data, error } = await supabase
+        .from('memorials')
+        .update(dbUpdates)
+        .eq('id', id)
+        .select()
+        .single();
+
+      if (!error && data) {
+        return mapSupabaseToRecord(data);
+      }
+    } catch (err) {
+      console.warn('Supabase updatePage error:', err);
+    }
+  }
+  return null;
 }
 
-// زيادة عداد التسبيح
+// مزامنة وزيادة عداد التسبيح
 export async function incrementTasbeeh(slug: string, count: number = 1): Promise<number> {
-  const decodedSlug = decodeURIComponent(slug).trim().toLowerCase();
-  const pages = await getAllPages();
-  const index = pages.findIndex(p => p.slug.toLowerCase() === decodedSlug || p.slug === slug);
-  if (index === -1) return 0;
+  const decodedSlug = decodeURIComponent(slug).trim();
 
-  pages[index].tasbeeh_count = (pages[index].tasbeeh_count || 0) + count;
-  await saveAllPages(pages);
-  return pages[index].tasbeeh_count;
+  if (supabase) {
+    try {
+      let pageData: any = null;
+
+      const { data: d1 } = await supabase
+        .from('memorials')
+        .select('id, tasbeeh_count')
+        .eq('slug', decodedSlug)
+        .maybeSingle();
+
+      if (d1) {
+        pageData = d1;
+      } else if (slug !== decodedSlug) {
+        const { data: d2 } = await supabase
+          .from('memorials')
+          .select('id, tasbeeh_count')
+          .eq('slug', slug)
+          .maybeSingle();
+        if (d2) pageData = d2;
+      }
+
+      if (pageData) {
+        const nextCount = (Number(pageData.tasbeeh_count) || 0) + count;
+        const { data: updated } = await supabase
+          .from('memorials')
+          .update({ tasbeeh_count: nextCount })
+          .eq('id', pageData.id)
+          .select('tasbeeh_count')
+          .single();
+
+        if (updated) {
+          return Number(updated.tasbeeh_count);
+        }
+      }
+    } catch (err) {
+      console.warn('Supabase incrementTasbeeh error:', err);
+    }
+  }
+
+  return count;
 }
 
-// تبديل حالة التفعيل (active <-> pending)
-export async function togglePageStatus(id: string): Promise<SadaqaPageRecord | null> {
-  const pages = await getAllPages();
-  const index = pages.findIndex(p => p.id === id);
-  if (index === -1) return null;
+// تبديل حالة التفعيل (active / is_active)
+export async function togglePageStatus(id: string): Promise<MemorialRecord | null> {
+  if (supabase) {
+    try {
+      const { data: existing } = await supabase
+        .from('memorials')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
 
-  pages[index].status = pages[index].status === 'active' ? 'pending' : 'active';
-  await saveAllPages(pages);
-  return pages[index];
+      if (existing) {
+        const newActive = !existing.is_active;
+        const { data: updated, error } = await supabase
+          .from('memorials')
+          .update({ is_active: newActive })
+          .eq('id', id)
+          .select()
+          .single();
+
+        if (!error && updated) {
+          return mapSupabaseToRecord(updated);
+        }
+      }
+    } catch (err) {
+      console.warn('Supabase togglePageStatus error:', err);
+    }
+  }
+
+  return null;
 }
 
 // حذف صفحة
 export async function deletePage(id: string): Promise<boolean> {
-  const pages = await getAllPages();
-  const filtered = pages.filter(p => p.id !== id);
-  if (filtered.length === pages.length) return false;
+  if (supabase) {
+    try {
+      const { error } = await supabase
+        .from('memorials')
+        .delete()
+        .eq('id', id);
 
-  await saveAllPages(filtered);
-  return true;
+      if (!error) return true;
+      console.error('Supabase deletePage error:', error);
+    } catch (err) {
+      console.error('Supabase deletePage error:', err);
+    }
+  }
+  return false;
 }

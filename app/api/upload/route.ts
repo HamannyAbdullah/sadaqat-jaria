@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import fs from 'fs/promises';
-import path from 'path';
+import { supabase } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData();
     
-    // دعم استقبال ملف واحد أو مصفوفة ملفات
+    // استخراج الملفات
     const files: File[] = [];
     const allFiles = formData.getAll('files');
     const singleFiles = formData.getAll('file');
@@ -23,45 +23,82 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'لم يتم إرسال أي ملف صالح' }, { status: 400 });
     }
 
-    // تحديد المجلد الفرعي (مثل nostalgia أو uploads العام)
-    const folderParam = (formData.get('folder') as string) || '';
-    const safeSubfolder = folderParam
-      .replace(/[^a-zA-Z0-9_\-\/]/g, '')
-      .replace(/\.\./g, '')
-      .replace(/^\/+/, '');
+    // المعرف أو الرابط (slug) والمجلد المستهدف
+    const rawSlug = (formData.get('slug') as string) || '';
+    const cleanSlug = rawSlug
+      .trim()
+      .replace(/[^\u0600-\u06FFa-zA-Z0-9\-_]/g, '')
+      .slice(0, 40) || `sadaqa-${Date.now()}`;
 
-    const targetDir = path.join(process.cwd(), 'public', 'uploads', safeSubfolder);
-    try {
-      await fs.access(targetDir);
-    } catch {
-      await fs.mkdir(targetDir, { recursive: true });
-    }
+    const folderParam = (formData.get('folder') as string) || '';
+    const typeParam = (formData.get('type') as string) || '';
+    const isNostalgia = folderParam === 'nostalgia' || typeParam === 'nostalgia';
 
     const uploadedUrls: string[] = [];
 
-    for (const file of files) {
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
       const bytes = await file.arrayBuffer();
       const buffer = Buffer.from(bytes);
 
-      const originalName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
-      const ext = path.extname(originalName) || '.jpg';
-      const uniqueFileName = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}${ext}`;
-      const filePath = path.join(targetDir, uniqueFileName);
+      const ext = (file.name && file.name.includes('.')) 
+        ? file.name.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'jpg'
+        : 'jpg';
 
-      await fs.writeFile(filePath, buffer);
+      let storagePath = '';
+      if (isNostalgia) {
+        // صور ألبوم النوستالجيا: nostalgia/[slug]/[filename]
+        const rawFileName = file.name 
+          ? file.name.replace(/[^\u0600-\u06FFa-zA-Z0-9.-]/g, '_')
+          : `photo_${i + 1}.${ext}`;
+        storagePath = `nostalgia/${cleanSlug}/${Date.now()}_${rawFileName}`;
+      } else {
+        // صورة المتوفى الشخصية: portraits/[slug]-[timestamp].jpg
+        storagePath = `portraits/${cleanSlug}-${Date.now()}.${ext}`;
+      }
 
-      const subPath = safeSubfolder ? `${safeSubfolder}/${uniqueFileName}` : uniqueFileName;
-      uploadedUrls.push(`/uploads/${subPath}`);
+      if (supabase) {
+        const { data: uploadData, error: uploadError } = await supabase.storage
+          .from('sadaqa-media')
+          .upload(storagePath, buffer, {
+            contentType: file.type || 'image/jpeg',
+            upsert: true,
+          });
+
+        if (uploadError) {
+          console.error('Supabase storage upload error:', uploadError);
+          // في حال حدوث خطأ بالسيرفر، تحويل إلى Data URL كإجراء احترازي
+          const base64 = buffer.toString('base64');
+          uploadedUrls.push(`data:${file.type || 'image/jpeg'};base64,${base64}`);
+        } else {
+          const { data: urlData } = supabase.storage
+            .from('sadaqa-media')
+            .getPublicUrl(storagePath);
+
+          if (urlData?.publicUrl) {
+            uploadedUrls.push(urlData.publicUrl);
+          } else {
+            const base64 = buffer.toString('base64');
+            uploadedUrls.push(`data:${file.type || 'image/jpeg'};base64,${base64}`);
+          }
+        }
+      } else {
+        // Fallback: Data URL إذا لم يكن عميل Supabase مهيأ
+        const base64 = buffer.toString('base64');
+        uploadedUrls.push(`data:${file.type || 'image/jpeg'};base64,${base64}`);
+      }
     }
 
     return NextResponse.json({
       success: true,
       url: uploadedUrls[0],
+      photo_url: uploadedUrls[0],
       urls: uploadedUrls,
+      nostalgia_photos: uploadedUrls,
       count: uploadedUrls.length,
     });
   } catch (error) {
     console.error('Upload API error:', error);
-    return NextResponse.json({ error: 'فشل رفع الملفات' }, { status: 500 });
+    return NextResponse.json({ error: 'فشل رفع الملفات إلى Supabase Storage' }, { status: 500 });
   }
 }

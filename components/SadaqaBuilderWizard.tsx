@@ -101,36 +101,46 @@ export default function SadaqaBuilderWizard() {
     try {
       let finalImageUrl = photoPreview;
 
-      // 1. تصدير ورفع الصورة الرئيسية المقصوصة بدقة عبر Canvas إن وُجدت
+      // إعداد الرابط الموحد والفريد للصفحة لربطه بالصور والوسائط
+      const cleanBase = deceasedName
+        .trim()
+        .replace(/[^\u0600-\u06FFa-zA-Z0-9\s]/g, '')
+        .replace(/\s+/g, '-')
+        .slice(0, 35);
+      const randomSuffix = Math.random().toString(36).substring(2, 6);
+      const memorialSlug = `${cleanBase || 'sadaqa'}-${randomSuffix}`;
+
+      // 1. تصدير ورفع الصورة الرئيسية المقصوصة بدقة عبر Canvas إلى Supabase Storage (sadaqa-media)
       if (selectedPhoto && photoEditorRef.current) {
         try {
           const croppedBlob = await photoEditorRef.current.getCroppedBlob();
           if (croppedBlob) {
-            finalImageUrl = await uploadMemorialImage(croppedBlob, `${deceasedName.trim()}-portrait.jpg`);
+            finalImageUrl = await uploadMemorialImage(croppedBlob, memorialSlug, `${memorialSlug}-portrait.jpg`);
           } else {
-            finalImageUrl = await uploadMemorialImage(selectedPhoto);
+            finalImageUrl = await uploadMemorialImage(selectedPhoto, memorialSlug);
           }
         } catch (cropErr) {
           console.warn('Canvas crop fallback to direct upload:', cropErr);
-          finalImageUrl = await uploadMemorialImage(selectedPhoto);
+          finalImageUrl = await uploadMemorialImage(selectedPhoto, memorialSlug);
         }
       } else if (!finalImageUrl) {
         // صورة إسلامية وقورة ورسمية كخلفية افتراضية
         finalImageUrl = "/images/memorial-quran-roses.jpg";
       }
 
-      // 2. رفع صور ألبوم النوستالجيا دفعة واحدة إن وُجدت
+      // 2. رفع صور ألبوم النوستالجيا دفعة واحدة إلى Supabase Storage (sadaqa-media)
       let nostalgiaUrls: string[] = [];
       if (nostalgiaFiles.length > 0) {
-        nostalgiaUrls = await uploadNostalgiaPhotos(nostalgiaFiles, 'nostalgia');
+        nostalgiaUrls = await uploadNostalgiaPhotos(nostalgiaFiles, memorialSlug);
       }
 
-      // 3. إنشاء السجل في الخادم المحلي (data/sadaqa.json)
+      // 3. إنشاء السجل وحفظه حياً في جدول memorials على Supabase
       const newPage = await createSadaqaPage({
         deceasedName,
         duaText,
         theme: selectedTheme,
         imageUrl: finalImageUrl,
+        slug: memorialSlug,
         nostalgiaPhotos: nostalgiaUrls,
       });
 
@@ -138,7 +148,7 @@ export default function SadaqaBuilderWizard() {
       fireConfetti();
 
       // 5. التوجيه الفوري المباشر إلى الصفحة الحية المنشأة
-      router.push(`/sadaqa/${newPage.slug}`);
+      router.push(`/sadaqa/${newPage.slug || memorialSlug}`);
 
     } catch (err: unknown) {
       console.error('Failed to create sadaqa page:', err);
