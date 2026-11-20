@@ -1,0 +1,78 @@
+[
+  {
+    "id": "sadaqa-1795197013847-ncdv",
+    "slug": "المغفور-له-المهندس-عمر-الفاروق-66n2",
+    "deceased_name": "المغفور له المهندس عمر الفاروق",
+    "dua_text": "اللهم ارحمه واغفر له واجعل الجنة مثواه",
+    "image_url": "/images/memorial-dua-card.jpeg",
+    "theme": "midnight",
+    "tasbeeh_count": 0,
+    "status": "active",
+    "created_at": "2026-11-20T17:50:13.847Z",
+    "nostalgiaPhotos": [
+      "/images/hadith-sadaqa-poster.jpg",
+      "/images/memorial-quran-roses.jpg",
+      "/images/airplane-dua.jpg"
+    ]
+  },
+  {
+    "id": "sadaqa-1795195211130-gke1",
+    "slug": "شوكت-عبدالله-vanp",
+    "deceased_name": "شوكت عبدالله",
+    "dua_text": "اللهم اجعل قبره روضة من رياض الجنة ولا تجعله حفرة من حفر النار، وافسح له في قبره مد بصره وافرش قبره من فراش الجنة.",
+    "image_url": "/uploads/1795195211096-zj00og.png",
+    "theme": "parchment",
+    "tasbeeh_count": 0,
+    "status": "active",
+    "created_at": "2026-11-20T17:20:11.130Z"
+  },
+  {
+    "id": "sadaqa-1",
+    "slug": "el-shaarawy",
+    "deceased_name": "فضيلة الشيخ محمد متولي الشعراوي",
+    "dua_text": "اللهم اجعل علمه النافع صدقة جارية له إلى يوم القيامة، وأنزله منازل الصديقين والشهداء والصالحين، وحسن أولئك رفيقاً، واجعل قبره روضة من رياض الجنة.",
+    "image_url": "/images/hadith-sadaqa-poster.jpg",
+    "theme": "emerald",
+    "tasbeeh_count": 142580,
+    "status": "active",
+    "created_at": "2024-01-15T10:00:00.000Z",
+    "nostalgiaPhotos": [
+      "/images/hadith-sadaqa-poster.jpg",
+      "/images/memorial-quran-roses.jpg",
+      "/images/memorial-dua-card.jpeg",
+      "/images/mockup-roses-box.jpeg"
+    ]
+  },
+  {
+    "id": "sadaqa-2",
+    "slug": "hajjah-fatima",
+    "deceased_name": "المغفور لها بإذن الله / الحاجة فاطمة الزهراء",
+    "dua_text": "اللهم اغفر لها وارحمها، وعافها واعفُ عنها، وأكرم نزلها ووسّع مدخلها، واغسلها بالماء والثلج والبرد، ونقّها من الذنوب والخطايا كما يُنقّى الثوب الأبيض من الدنس.",
+    "image_url": "/images/memorial-quran-roses.jpg",
+    "theme": "midnight",
+    "tasbeeh_count": 58920,
+    "status": "active",
+    "created_at": "2024-02-01T12:30:00.000Z",
+    "nostalgiaPhotos": [
+      "/images/memorial-quran-roses.jpg",
+      "/images/memorial-dua-card.jpeg",
+      "/images/airplane-dua.jpg"
+    ]
+  },
+  {
+    "id": "sadaqa-3",
+    "slug": "shuhadaa-al-ummah",
+    "deceased_name": "شهداء الأمة الأبرار وجميع موتى المسلمين",
+    "dua_text": "اللهم تقبلهم في الشهداء، واجعل الفردوس الأعلى دارهم ومستقرهم، واجمعنا بهم مع النبيين والصديقين والشهداء والصالحين، واجعل هذه الصفحة نوراً وبرهاناً لهم.",
+    "image_url": "/images/memorial-dua-card.jpeg",
+    "theme": "parchment",
+    "tasbeeh_count": 312840,
+    "status": "active",
+    "created_at": "2024-02-10T08:15:00.000Z",
+    "nostalgiaPhotos": [
+      "/images/memorial-dua-card.jpeg",
+      "/images/hadith-sadaqa-poster.jpg",
+      "/images/mockup-roses-box.jpeg"
+    ]
+  }
+]

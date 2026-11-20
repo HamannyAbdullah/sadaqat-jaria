@@ -1,0 +1,26 @@
+{
+  "name": "صدقات جارية",
+  "short_name": "صدقات جارية",
+  "description": "أنشئ صدقة جارية إلكترونية متكاملة باسم فقيدك في ثوانٍ معدودة، لتكون نوراً له في قبره وأجراً مستداماً إلى يوم القيامة، تضم المصحف الشريف، المسبحة الرقمية، والمكتبة الإسلامية.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a1128",
+  "theme_color": "#0a1128",
+  "orientation": "any",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
