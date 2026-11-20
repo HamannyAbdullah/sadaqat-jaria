@@ -1,6 +1,6 @@
 import type { SadaqaPageRecord } from '@/types/sadaqa';
 import { SAMPLE_MEMORIAL_PAGES } from './sample-data';
-import { supabase, isSupabaseConfigured } from './supabase';
+import { getSupabase, isSupabaseConfigured } from './supabase';
 
 export type { SadaqaPageRecord };
 
@@ -24,7 +24,6 @@ export function mapSupabaseToRecord(item: any): MemorialRecord {
   const deceasedName = item.name || item.deceased_name || '';
   const duaText = item.dua_message || item.dua_text || '';
   const rawPhoto = item.photo_url || item.image_url || null;
-  // استخدام صورة وقورة كبديل افتراضي عند عرض المكونات التي تتطلب مساراً مرئياً
   const displayPhoto = rawPhoto || '/images/memorial-quran-roses.jpg';
 
   return {
@@ -48,7 +47,8 @@ export function mapSupabaseToRecord(item: any): MemorialRecord {
 
 // قراءة كل السجلات الحية من جدول memorials مرتبة من الأحدث إلى الأقدم
 export async function getAllPages(): Promise<MemorialRecord[]> {
-  if (!isSupabaseConfigured) {
+  const supabase = getSupabase();
+  if (!supabase || !isSupabaseConfigured()) {
     return SAMPLE_MEMORIAL_PAGES.map(mapSupabaseToRecord);
   }
 
@@ -69,19 +69,18 @@ export async function getAllPages(): Promise<MemorialRecord[]> {
     console.warn('Supabase getAllPages exception:', err);
   }
 
-  // Fallback آمن للبيانات التوضيحية
   return SAMPLE_MEMORIAL_PAGES.map(mapSupabaseToRecord);
 }
 
 // جلب صفحة بواسطة الرابط (slug)
 export async function getPageBySlug(slug: string): Promise<MemorialRecord | null> {
   const decodedSlug = decodeURIComponent(slug).trim();
+  const supabase = getSupabase();
 
-  if (isSupabaseConfigured) {
+  if (supabase && isSupabaseConfigured()) {
     try {
       let record = null;
 
-      // محاولة البحث بالـ slug المفكك
       const { data: d1 } = await supabase
         .from('memorials')
         .select('*')
@@ -91,7 +90,6 @@ export async function getPageBySlug(slug: string): Promise<MemorialRecord | null
       if (d1) {
         record = d1;
       } else if (slug !== decodedSlug) {
-        // محاولة البحث بالـ slug الخام
         const { data: d2 } = await supabase
           .from('memorials')
           .select('*')
@@ -120,18 +118,22 @@ export async function getPageBySlug(slug: string): Promise<MemorialRecord | null
 
 // جلب صفحة بواسطة الـ ID
 export async function getPageById(id: string): Promise<MemorialRecord | null> {
-  try {
-    const { data } = await supabase
-      .from('memorials')
-      .select('*')
-      .eq('id', id)
-      .maybeSingle();
+  const supabase = getSupabase();
 
-    if (data) {
-      return mapSupabaseToRecord(data);
+  if (supabase && isSupabaseConfigured()) {
+    try {
+      const { data } = await supabase
+        .from('memorials')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+
+      if (data) {
+        return mapSupabaseToRecord(data);
+      }
+    } catch (err) {
+      console.warn('Supabase getPageById error:', err);
     }
-  } catch (err) {
-    console.warn('Supabase getPageById error:', err);
   }
 
   const sample = SAMPLE_MEMORIAL_PAGES.find(p => p.id === id);
@@ -147,6 +149,11 @@ export async function createPage(pageData: {
   theme?: 'emerald' | 'midnight' | 'parchment';
   nostalgiaPhotos?: string[];
 }): Promise<MemorialRecord> {
+  const supabase = getSupabase();
+  if (!supabase || !isSupabaseConfigured()) {
+    throw new Error('قاعدة بيانات Supabase غير مهيأة. يرجى التأكد من تعيين المفاتيح NEXT_PUBLIC_SUPABASE_URL و NEXT_PUBLIC_SUPABASE_ANON_KEY في بيئة التشغيل.');
+  }
+
   const cleanBase = (pageData.deceased_name || '')
     .trim()
     .replace(/[^\u0600-\u06FFa-zA-Z0-9\s]/g, '')
@@ -161,10 +168,6 @@ export async function createPage(pageData: {
     : [];
 
   const rawPhoto = pageData.image_url && pageData.image_url.trim() ? pageData.image_url.trim() : null;
-
-  if (!isSupabaseConfigured) {
-    throw new Error('قاعدة بيانات Supabase غير مهيأة. يرجى التأكد من تعيين المفاتيح NEXT_PUBLIC_SUPABASE_URL و NEXT_PUBLIC_SUPABASE_ANON_KEY في بيئة التشغيل.');
-  }
 
   const payload = {
     slug,
@@ -201,7 +204,6 @@ export async function createPage(pageData: {
     throw new Error(`خطأ Supabase (${error.code || 'DB_ERROR'}): ${error.message || error.details || 'فشل إدراج السجل'}`);
   }
 
-  // Fallback احتياطي في حال عدم إرجاع بيانات
   return mapSupabaseToRecord({
     id: `local-${Date.now()}`,
     slug: payload.slug,
@@ -221,6 +223,9 @@ export async function updatePage(
   id: string,
   updates: Partial<SadaqaPageRecord & { name?: string; dua_message?: string; photo_url?: string | null; is_active?: boolean; nostalgia_photos?: string[] }>
 ): Promise<MemorialRecord | null> {
+  const supabase = getSupabase();
+  if (!supabase || !isSupabaseConfigured()) return null;
+
   try {
     const dbUpdates: any = {};
     if (updates.deceased_name !== undefined || updates.name !== undefined) {
@@ -263,6 +268,8 @@ export async function updatePage(
 // مزامنة وزيادة عداد التسبيح
 export async function incrementTasbeeh(slug: string, count: number = 1): Promise<number> {
   const decodedSlug = decodeURIComponent(slug).trim();
+  const supabase = getSupabase();
+  if (!supabase || !isSupabaseConfigured()) return count;
 
   try {
     let pageData: any = null;
@@ -306,6 +313,9 @@ export async function incrementTasbeeh(slug: string, count: number = 1): Promise
 
 // تبديل حالة التفعيل (active / is_active)
 export async function togglePageStatus(id: string): Promise<MemorialRecord | null> {
+  const supabase = getSupabase();
+  if (!supabase || !isSupabaseConfigured()) return null;
+
   try {
     const { data: existing } = await supabase
       .from('memorials')
@@ -335,6 +345,9 @@ export async function togglePageStatus(id: string): Promise<MemorialRecord | nul
 
 // حذف صفحة
 export async function deletePage(id: string): Promise<boolean> {
+  const supabase = getSupabase();
+  if (!supabase || !isSupabaseConfigured()) return false;
+
   try {
     const { error } = await supabase
       .from('memorials')

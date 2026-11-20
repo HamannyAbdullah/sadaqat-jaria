@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -36,6 +36,9 @@ export async function POST(request: NextRequest) {
 
     const uploadedUrls: string[] = [];
 
+    // استدعاء عميل Supabase كسولاً داخل دالة الطلب فقط
+    const supabase = getSupabase();
+
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       const bytes = await file.arrayBuffer();
@@ -57,8 +60,8 @@ export async function POST(request: NextRequest) {
         storagePath = `portraits/${cleanSlug}-${Date.now()}.${ext}`;
       }
 
-      if (isSupabaseConfigured) {
-        const { data: uploadData, error: uploadError } = await supabase.storage
+      if (supabase && isSupabaseConfigured()) {
+        const { error: uploadError } = await supabase.storage
           .from('sadaqa-media')
           .upload(storagePath, buffer, {
             contentType: file.type || 'image/jpeg',
@@ -83,7 +86,7 @@ export async function POST(request: NextRequest) {
           }
         }
       } else {
-        // Fallback: Data URL إذا لم يكن عميل Supabase مهيأ
+        // Fallback: Data URL إذا لم يكن عميل Supabase متوفراً
         const base64 = buffer.toString('base64');
         uploadedUrls.push(`data:${file.type || 'image/jpeg'};base64,${base64}`);
       }
