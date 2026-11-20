@@ -1,6 +1,6 @@
 import type { SadaqaPageRecord } from '@/types/sadaqa';
 import { SAMPLE_MEMORIAL_PAGES } from './sample-data';
-import { supabase } from './supabase';
+import { supabase, isSupabaseConfigured } from './supabase';
 
 export type { SadaqaPageRecord };
 
@@ -48,6 +48,10 @@ export function mapSupabaseToRecord(item: any): MemorialRecord {
 
 // قراءة كل السجلات الحية من جدول memorials مرتبة من الأحدث إلى الأقدم
 export async function getAllPages(): Promise<MemorialRecord[]> {
+  if (!isSupabaseConfigured) {
+    return SAMPLE_MEMORIAL_PAGES.map(mapSupabaseToRecord);
+  }
+
   try {
     const { data, error } = await supabase
       .from('memorials')
@@ -73,33 +77,35 @@ export async function getAllPages(): Promise<MemorialRecord[]> {
 export async function getPageBySlug(slug: string): Promise<MemorialRecord | null> {
   const decodedSlug = decodeURIComponent(slug).trim();
 
-  try {
-    let record = null;
+  if (isSupabaseConfigured) {
+    try {
+      let record = null;
 
-    // محاولة البحث بالـ slug المفكك
-    const { data: d1 } = await supabase
-      .from('memorials')
-      .select('*')
-      .eq('slug', decodedSlug)
-      .maybeSingle();
-
-    if (d1) {
-      record = d1;
-    } else if (slug !== decodedSlug) {
-      // محاولة البحث بالـ slug الخام
-      const { data: d2 } = await supabase
+      // محاولة البحث بالـ slug المفكك
+      const { data: d1 } = await supabase
         .from('memorials')
         .select('*')
-        .eq('slug', slug)
+        .eq('slug', decodedSlug)
         .maybeSingle();
-      if (d2) record = d2;
-    }
 
-    if (record) {
-      return mapSupabaseToRecord(record);
+      if (d1) {
+        record = d1;
+      } else if (slug !== decodedSlug) {
+        // محاولة البحث بالـ slug الخام
+        const { data: d2 } = await supabase
+          .from('memorials')
+          .select('*')
+          .eq('slug', slug)
+          .maybeSingle();
+        if (d2) record = d2;
+      }
+
+      if (record) {
+        return mapSupabaseToRecord(record);
+      }
+    } catch (err) {
+      console.warn('Supabase getPageBySlug query failed:', err);
     }
-  } catch (err) {
-    console.warn('Supabase getPageBySlug query failed:', err);
   }
 
   // Fallback to sample data
@@ -155,6 +161,10 @@ export async function createPage(pageData: {
     : [];
 
   const rawPhoto = pageData.image_url && pageData.image_url.trim() ? pageData.image_url.trim() : null;
+
+  if (!isSupabaseConfigured) {
+    throw new Error('قاعدة بيانات Supabase غير مهيأة. يرجى التأكد من تعيين المفاتيح NEXT_PUBLIC_SUPABASE_URL و NEXT_PUBLIC_SUPABASE_ANON_KEY في بيئة التشغيل.');
+  }
 
   const payload = {
     slug,

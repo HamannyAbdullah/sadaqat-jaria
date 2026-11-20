@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
         storagePath = `portraits/${cleanSlug}-${Date.now()}.${ext}`;
       }
 
-      if (supabase) {
+      if (isSupabaseConfigured) {
         const { data: uploadData, error: uploadError } = await supabase.storage
           .from('sadaqa-media')
           .upload(storagePath, buffer, {
