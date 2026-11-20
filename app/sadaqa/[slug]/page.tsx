@@ -4,6 +4,8 @@ import { Metadata } from 'next';
 import { getPageBySlug } from '@/lib/db';
 import MemorialDashboardClient from './MemorialDashboardClient';
 
+export const dynamic = 'force-dynamic';
+
 interface Props {
   params: {
     slug: string;

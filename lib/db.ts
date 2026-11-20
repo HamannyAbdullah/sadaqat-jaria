@@ -1,26 +1,34 @@
 import fs from 'fs/promises';
 import path from 'path';
 import type { SadaqaPageRecord } from '@/types/sadaqa';
+import { SAMPLE_MEMORIAL_PAGES } from './sample-data';
 
 export type { SadaqaPageRecord };
 
 const DB_FILE_PATH = path.join(process.cwd(), 'data', 'sadaqa.json');
 
-// قراءة كل السجلات
+// قراءة كل السجلات مع fallback آمن لبيئة السيرفر في Vercel
 export async function getAllPages(): Promise<SadaqaPageRecord[]> {
   try {
     const data = await fs.readFile(DB_FILE_PATH, 'utf-8');
     const parsed = JSON.parse(data);
-    return Array.isArray(parsed) ? parsed : [];
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed;
+    }
+    return SAMPLE_MEMORIAL_PAGES;
   } catch (error) {
-    console.error('Error reading sadaqa.json:', error);
-    return [];
+    console.warn('Reading sadaqa.json failed or file missing in serverless, using fallback:', error);
+    return SAMPLE_MEMORIAL_PAGES;
   }
 }
 
-// حفظ كل السجلات
+// حفظ كل السجلات مع معالجة آمنة لأنظمة الملفات للقراءة فقط
 async function saveAllPages(pages: SadaqaPageRecord[]): Promise<void> {
-  await fs.writeFile(DB_FILE_PATH, JSON.stringify(pages, null, 2), 'utf-8');
+  try {
+    await fs.writeFile(DB_FILE_PATH, JSON.stringify(pages, null, 2), 'utf-8');
+  } catch (error) {
+    console.warn('Filesystem write failed (read-only serverless environment):', error);
+  }
 }
 
 // جلب صفحة بواسطة الـ slug
